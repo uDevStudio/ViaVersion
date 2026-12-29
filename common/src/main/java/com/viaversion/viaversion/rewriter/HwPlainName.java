@@ -96,6 +96,7 @@ final class HwPlainName {
         if (tag.getClass() != CompoundTag.class) return -1;
         Map<?,?> value = (Map<?,?>)ENTRIES.get((CompoundTag)tag);
         if (value == null || value.getClass() != LinkedHashMap.class || value.size() > 11) return -1;
+        Object extra = null;
         // Walk entries. A get() probe can reorder an access-ordered map.
         for (var entry : value.entrySet()) {
             if (!(entry.getKey() instanceof String key)) return -1;
@@ -113,12 +114,12 @@ final class HwPlainName {
                 }
                 case "extra" -> {
                     if (child.getClass() != ListTag.class) return -1;
-                    left = plain(child, depth + 1, left);
-                    if (left < 0) return -1;
+                    extra = child;
                 }
                 default -> { return -1; }
             }
         }
-        return left;
+        // Reject unknown sibling fields before descending into a large extra list.
+        return extra == null ? left : plain(extra, depth + 1, left);
     }
 }
