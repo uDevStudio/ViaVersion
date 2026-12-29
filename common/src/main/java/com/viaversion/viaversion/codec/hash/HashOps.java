@@ -25,9 +25,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.codec.OpsBase;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -200,23 +198,35 @@ public final class HashOps extends OpsBase implements Hasher {
 
     private final class MapHashBuilder extends CollectionHashBuilder implements MapSerializer {
 
-        private final List<Entry> entries = new ArrayList<>();
+        private int size;
+        private long[] entries;
+
+        private void add(final int key, final int value) {
+            // Sort by unsigned key, then unsigned value, using a signed long comparison.
+            final long entry = ((long) (key ^ Integer.MIN_VALUE) << Integer.SIZE) | Integer.toUnsignedLong(value);
+            if (entries == null) {
+                entries = new long[4];
+            } else if (size == entries.length) {
+                entries = Arrays.copyOf(entries, Math.max(size + 1, size + (size >> 1)));
+            }
+            entries[size++] = entry;
+        }
 
         @Override
         public <K, T> MapSerializer write(final Type<K> keyType, final K key, final Type<T> valueType, final T value) {
-            entries.add(new Entry(hash(keyType, key), hash(valueType, value)));
+            add(hash(keyType, key), hash(valueType, value));
             return this;
         }
 
         @Override
         public MapSerializer writeList(final String key, final Consumer<ListSerializer> consumer) {
-            entries.add(new Entry(hash(Types.STRING, key), listHash(consumer)));
+            add(hash(Types.STRING, key), listHash(consumer));
             return this;
         }
 
         @Override
         public MapSerializer writeMap(final String key, final Consumer<MapSerializer> consumer) {
-            entries.add(new Entry(hash(Types.STRING, key), mapHash(consumer)));
+            add(hash(Types.STRING, key), mapHash(consumer));
             return this;
         }
 
@@ -233,38 +243,20 @@ public final class HashOps extends OpsBase implements Hasher {
         }
 
         public void applyHashToParent() {
-            if (entries.isEmpty()) {
+            if (size == 0) {
                 hashBuilder.writeBytesDirect(EMPTY_MAP);
                 return;
             }
 
-            final int size = entries.size();
             hashBuilder.preSize((size * Integer.BYTES * 2) + (2 * Byte.BYTES));
             hashBuilder.writeByte(TAG_MAP_START);
-            entries.sort(Comparator.naturalOrder());
+            Arrays.sort(entries, 0, size);
             for (int i = 0; i < size; i++) {
-                final Entry entry = entries.get(i);
-                hashBuilder.writeInt(entry.key);
-                hashBuilder.writeInt(entry.value);
+                final long entry = entries[i];
+                hashBuilder.writeInt((int) (entry >>> Integer.SIZE) ^ Integer.MIN_VALUE);
+                hashBuilder.writeInt((int) entry);
             }
             hashBuilder.writeByte(TAG_MAP_END);
-        }
-
-        private record Entry(int key, int value) implements Comparable<Entry> {
-
-            @Override
-            public int compareTo(final Entry o) {
-                // For some reason ordered via unsigned values
-                if (this.key != o.key) {
-                    return Long.compare(padToLong(this.key), padToLong(o.key));
-                } else {
-                    return Long.compare(padToLong(this.value), padToLong(o.value));
-                }
-            }
-
-            private static long padToLong(final int value) {
-                return value & 0xFFFFFFFFL;
-            }
         }
     }
 

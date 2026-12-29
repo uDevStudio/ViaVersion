@@ -48,6 +48,8 @@ import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocols.v1_21_6to1_21_7.Protocol1_21_6To1_21_7;
 import com.viaversion.viaversion.util.KeyMappings;
 import com.viaversion.viaversion.util.UUIDUtil;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,6 +92,40 @@ public class ItemHashTest extends PlatformTestBase {
     void testArrays() {
         hasher.write(CustomModelData1_21_4.TYPE, new CustomModelData1_21_4(new float[]{1f}, new boolean[0], new String[0], new int[0]));
         Assertions.assertEquals(2007278159, hasher.hash(), "custom_model_Data hash mismatch");
+    }
+
+    @Test
+    void testMapUnsignedOrderingAndDuplicates() {
+        // Echo each int as its own hash so the sign bits of both halves are under test.
+        final int min = Integer.MIN_VALUE;
+        final int max = Integer.MAX_VALUE;
+        final int[] expected = {0, 0, 0, -1, max, 1, min, 0, min, max, min, min, min, min, min, -1, -1, 0};
+        final HashOps ops = new HashOps(context, (bytes, length) -> {
+            final ByteBuffer input = ByteBuffer.wrap(bytes, 0, length).order(ByteOrder.LITTLE_ENDIAN);
+            if (length == 5) {
+                Assertions.assertEquals(8, input.get()); // TAG_INT
+                return input.getInt();
+            }
+            Assertions.assertEquals(2, input.get()); // TAG_MAP_START
+            for (final int value : expected) {
+                Assertions.assertEquals(value, input.getInt());
+            }
+            Assertions.assertEquals(3, input.get()); // TAG_MAP_END
+            Assertions.assertFalse(input.hasRemaining());
+            return 42;
+        });
+
+        ops.writeMap(map -> map
+            .write(Types.INT, min, Types.INT, -1)
+            .write(Types.INT, -1, Types.INT, 0)
+            .write(Types.INT, min, Types.INT, min)
+            .write(Types.INT, 0, Types.INT, -1)
+            .write(Types.INT, min, Types.INT, 0)
+            .write(Types.INT, max, Types.INT, 1)
+            .write(Types.INT, 0, Types.INT, 0)
+            .write(Types.INT, min, Types.INT, min)
+            .write(Types.INT, min, Types.INT, max));
+        Assertions.assertEquals(42, ops.hash());
     }
 
     @Test
