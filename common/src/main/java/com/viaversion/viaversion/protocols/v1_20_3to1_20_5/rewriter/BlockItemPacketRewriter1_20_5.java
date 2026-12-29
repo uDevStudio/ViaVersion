@@ -100,7 +100,6 @@ import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.storage.ArmorTrimStor
 import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.storage.BannerPatternStorage;
 import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.storage.ProtocolStorables1_20_5;
 import com.viaversion.viaversion.rewriter.ItemRewriter;
-import com.viaversion.viaversion.util.ComponentUtil;
 import com.viaversion.viaversion.util.Either;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.MathUtil;
@@ -1325,7 +1324,7 @@ public final class BlockItemPacketRewriter1_20_5 extends ItemRewriter<Clientboun
 
     private Tag jsonToTag(final UserConnection connection, final StringTag stringTag) {
         // Use the same version for deserializing and serializing, as the only write changes are in hovers, which we handle ourselves
-        final Tag tag = ComponentUtil.jsonStringToTag(stringTag.getValue(), SerializerVersion.V1_20_3, SerializerVersion.V1_20_3);
+        final Tag tag = ItemTextCache.parse(stringTag.getValue(), SerializerVersion.V1_20_3, SerializerVersion.V1_20_3);
         protocol.getComponentRewriter().processTag(connection, tag);
         return tag;
     }

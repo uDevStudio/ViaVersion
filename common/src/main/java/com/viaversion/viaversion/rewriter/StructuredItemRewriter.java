@@ -427,7 +427,7 @@ public class StructuredItemRewriter<C extends ClientboundPacketType, S extends S
             return;
         }
 
-        final Tag originalName = name.copy();
+        final Tag originalName = HwPlainName.backup(name, protocol);
         protocol.getComponentRewriter().processTag(connection, name);
         if (!name.equals(originalName)) {
             saveTag(createCustomTag(item), originalName, backupKey);
